@@ -11,10 +11,9 @@ os: "Linux"
 cpus: 2
 memory: "4GiB"
 disk: "40GiB"
-timeoutSeconds: 1200
 
 images:
-  - location: "https://cloud-images.ubuntu.com/releases/24.04/release/ubuntu-24.04-server-cloudimg-arm64.img"
+  - location: "https://cloud-images.ubuntu.com/releases/26.04/release/ubuntu-26.04-server-cloudimg-arm64.img"
     arch: "aarch64"
 
 provision:
