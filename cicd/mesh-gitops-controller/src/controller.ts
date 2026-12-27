@@ -84,7 +84,7 @@ async function getDeletedYamlFiles(fromSHA: string, toSHA: string): Promise<stri
 async function getAllYamlFiles(): Promise<string[]> {
   // 2>/dev/null so a missing watch dir on first clone doesn't throw
   const absDirs = GITOPS_WATCH_DIRS.map(d => `${GITOPS_REPO_DIR}/${d}`)
-  const output = await $`find ${absDirs} -name '*.yaml' -type f 2>/dev/null`.text()
+  const output = await $`find ${absDirs} -name '*.yaml' -type f 2>/dev/null`.nothrow().text()
   return output.trim().split('\n').filter(Boolean)
 }
 
