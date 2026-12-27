@@ -158,7 +158,7 @@ export async function reconcile(): Promise<void> {
     console.log(`  first run, applying ${all.length} manifest(s)`)
     for (const f of all) await tryApply(f)
   } else {
-    await $`git -C ${GITOPS_REPO_DIR} merge --ff-only origin/${GITOPS_REPO_BRANCH}`.quiet()
+    await $`git -C ${GITOPS_REPO_DIR} reset --hard origin/${GITOPS_REPO_BRANCH}`.quiet()
 
     const added   = await getChangedYamlFiles(lastSHA, remoteSHA)
     const deleted = await getDeletedYamlFiles(lastSHA, remoteSHA)
