@@ -12,5 +12,7 @@ fi
 
 # This pod is not a CI runner
 sed -i 's/^enabled = true/enabled = false/' ~/.mesh/mesh.toml
+# Remove fields that older mesh versions wrote but current versions reject
+sed -i '/^execution_modes/d' ~/.mesh/mesh.toml
 
 exec mesh start
