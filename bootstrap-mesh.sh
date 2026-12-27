@@ -23,8 +23,8 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 
-MESH_GITOPS_DIR="${MESH_GITOPS_DIR:-"${SCRIPT_DIR}/../devchitchat/mesh-gitops"}"
-PLATFORM_DIR="${PLATFORM_DIR:-"${SCRIPT_DIR}/../devchitchat/platform"}"
+MESH_GITOPS_DIR="${MESH_GITOPS_DIR:-"${SCRIPT_DIR}/../mesh-gitops"}"
+PLATFORM_DIR="${PLATFORM_DIR:-"${SCRIPT_DIR}/../platform"}"
 CONTROLLER_DIR="${CONTROLLER_DIR:-"${SCRIPT_DIR}/cicd/mesh-gitops-controller"}"
 
 # Docker daemon runs inside Colima, so "localhost" from its perspective is the
@@ -78,9 +78,11 @@ limactl shell k3s -- sudo systemctl restart k3s
 kubectl wait --for=condition=Ready node --all --timeout=120s
 info "k3s ready"
 
-# ── 2. Namespace + RBAC (creates mesh-system) ─────────────────────────────────
+# ── 2. Namespace + RBAC ───────────────────────────────────────────────────────
 log "Applying controller RBAC (creates mesh-system namespace)..."
-kubectl apply -f "${PLATFORM_DIR}/infra/mesh-gitops-controller/rbac.yaml"
+kubectl create namespace mesh-system --dry-run=client -o yaml | kubectl apply -f -
+kubectl create namespace apps --dry-run=client -o yaml | kubectl apply -f -
+kubectl apply -f "${PLATFORM_DIR}/infra/apps-controller/rbac.yaml"
 
 # ── 3. Mesh peer Secret (both namespaces) ─────────────────────────────────────
 # ci/mesh-peer-config → consumed by ci-runner (the only pod that peers with the host)
@@ -119,13 +121,27 @@ docker build -t "${BOOTSTRAP_REGISTRY}/mesh-ci-runner:latest" \
 docker push "${BOOTSTRAP_REGISTRY}/mesh-ci-runner:latest"
 info "pushed mesh-ci-runner:latest"
 
+log "Building mesh-node image (mesh sidecar)..."
+docker build -t "${BOOTSTRAP_REGISTRY}/mesh-node:latest" \
+  "${SCRIPT_DIR}/cicd/mesh-node"
+docker push "${BOOTSTRAP_REGISTRY}/mesh-node:latest"
+info "pushed mesh-node:latest"
+
 log "Building mesh-gitops-controller image..."
 docker build -t "${BOOTSTRAP_REGISTRY}/mesh-gitops-controller:latest" \
   "${CONTROLLER_DIR}"
 docker push "${BOOTSTRAP_REGISTRY}/mesh-gitops-controller:latest"
 info "pushed mesh-gitops-controller:latest"
 
-# ── 6. Deploy CI runner ───────────────────────────────────────────────────────
+# ── 6. Deploy buildkitd (cert-gen Job + buildkitd pod) ───────────────────────
+log "Deploying buildkitd..."
+kubectl apply -f "${PLATFORM_DIR}/infra/ci-runner/buildkitd.yaml"
+# Wait for the cert-gen Job to complete so buildkitd-certs Secret exists
+# before the CI runner pod tries to mount it.
+kubectl wait --for=condition=complete job/buildkitd-cert-gen -n ci --timeout=120s
+info "buildkitd-certs Secret created"
+
+# ── 7. Deploy CI runner ───────────────────────────────────────────────────────
 log "Deploying CI runner..."
 kubectl apply -f "${PLATFORM_DIR}/infra/ci-runner/namespace.yaml"
 kubectl apply -f "${PLATFORM_DIR}/infra/ci-runner/service.yaml"
@@ -134,8 +150,8 @@ info "CI runner deployment applied"
 
 # ── 7. Deploy GitOps controller ───────────────────────────────────────────────
 log "Deploying mesh-gitops-controller..."
-kubectl apply -f "${PLATFORM_DIR}/infra/mesh-gitops-controller/deployment.yaml"
-kubectl rollout status deployment/mesh-gitops-controller \
+kubectl apply -f "${PLATFORM_DIR}/infra/apps-controller/deployment.yaml"
+kubectl rollout status deployment/apps-controller \
   -n mesh-system --timeout=120s
 info "controller ready"
 
@@ -183,14 +199,14 @@ mesh_join() {
   done
 }
 
-mesh_join deployment/mesh-gitops-controller mesh-system \
-  mesh-gitops-controller.mesh-system.svc.cluster.local:7979
+mesh_join deployment/apps-controller mesh-system \
+  apps-controller.mesh-system.svc.cluster.local:7979
 info "controller peered"
 
 
 # ── 10. Push gitops repo into the controller mesh ─────────────────────────────
 log "Pushing gitops repo to controller mesh..."
-kubectl port-forward deployment/mesh-gitops-controller 7978:7979 -n mesh-system &
+kubectl port-forward deployment/apps-controller 7978:7979 -n mesh-system &
 PFPID=$!
 sleep 2
 git -C "${MESH_GITOPS_DIR}" -c http.sslVerify=false \
