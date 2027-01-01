@@ -20,7 +20,7 @@
     <array>
         <string>/usr/bin/env</string>
         <string>bash</string>
-        <string>/Users/joeyguerra/src/infra/vm/start-lima-k3s.sh</string>
+        <string>/Users/joeyguerra/src/devchitchat/infra/vm/start-lima-k3s.sh</string>
     </array>
 
     <!-- Run once at load (boot). Lima's QEMU process stays alive in the background. -->
@@ -45,9 +45,9 @@
     </dict>
 
     <key>StandardOutPath</key>
-    <string>/var/log/lima-k3s.log</string>
+    <string>/Users/joeyguerra/Library/Logs/lima-k3s.log</string>
 
     <key>StandardErrorPath</key>
-    <string>/var/log/lima-k3s.log</string>
+    <string>/Users/joeyguerra/Library/Logs/lima-k3s.log</string>
 </dict>
 </plist>
